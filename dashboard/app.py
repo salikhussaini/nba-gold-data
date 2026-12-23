@@ -17,7 +17,45 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from chapters import CHAPTER_FUNCTIONS, CHAPTER_QUESTIONS, CHAPTERS, chapter_health, story_summary  # noqa: E402
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
-GOLD_DIR = Path(os.environ.get("GOLD_DIR", PROJECT_DIR / "gold"))
+
+
+def _gold_has_tables(path: Path) -> bool:
+    return path.is_dir() and any(path.glob("*/data.parquet"))
+
+
+@st.cache_resource
+def download_gold(url: str) -> str:
+    """Fetch a gold tarball (e.g. a GitHub release asset) and unpack it. Returns the gold folder path."""
+    import tarfile
+    import tempfile
+    import urllib.request
+
+    target = Path(tempfile.mkdtemp(prefix="nba_gold_"))
+    archive = target / "gold.tar.gz"
+    urllib.request.urlretrieve(url, archive)
+    with tarfile.open(archive, "r:gz") as tar:
+        tar.extractall(target, filter="data")
+    archive.unlink()
+    return str(target / "gold")
+
+
+def resolve_gold_dir() -> Path:
+    """Local gold folder if present, otherwise the release tarball named in GOLD_RELEASE_URL."""
+    local = Path(os.environ.get("GOLD_DIR", PROJECT_DIR / "gold"))
+    if _gold_has_tables(local):
+        return local
+    url = os.environ.get("GOLD_RELEASE_URL")
+    if not url:
+        try:
+            url = st.secrets.get("GOLD_RELEASE_URL")
+        except Exception:
+            url = None
+    if url:
+        return Path(download_gold(url))
+    return local
+
+
+GOLD_DIR = resolve_gold_dir()
 
 TABLE_NOTES = {
     "gold_league_averages": "League-wide per-game averages for each season.",
