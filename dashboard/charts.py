@@ -41,7 +41,7 @@ def show(fig, key: str | None = None) -> None:
 
 
 def top_bar(d: pd.DataFrame, name_col: str, metric: str, n: int, title: str) -> None:
-    agg = d.groupby(name_col)[metric].mean().dropna().nlargest(n).reset_index()
+    agg = d.groupby(name_col, observed=True)[metric].mean().dropna().nlargest(n).reset_index()
     fig = px.bar(agg, x=metric, y=name_col, orientation="h", title=title)
     fig.update_layout(yaxis={"categoryorder": "total ascending"}, height=max(350, 26 * n))
     show(fig)
@@ -60,7 +60,7 @@ def render_heatmap(df: pd.DataFrame, name_col: str, season_col: str, metric: str
         return
     top = df[name_col].value_counts().nlargest(25).index
     pivot = (df[df[name_col].isin(top)]
-             .groupby([name_col, season_col])[metric].mean()
+             .groupby([name_col, season_col], observed=True)[metric].mean()
              .unstack(season_col))
     pivot = pivot.reindex(sorted(pivot.columns), axis=1)
     fig = px.imshow(pivot, aspect="auto", color_continuous_scale="Blues",
@@ -190,7 +190,7 @@ def _generic(df: pd.DataFrame, table: str) -> None:
     if date_col:
         trend = df.dropna(subset=[date_col, metric]).sort_values(date_col)
         if entity_col:
-            top = trend.groupby(entity_col)[metric].count().nlargest(8).index
+            top = trend.groupby(entity_col, observed=True)[metric].count().nlargest(8).index
             trend = trend[trend[entity_col].isin(top)]
         fig = px.line(sample(trend), x=date_col, y=metric, color=entity_col,
                       title=f"{metric} over time")

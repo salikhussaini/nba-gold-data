@@ -84,7 +84,7 @@ def player_rates(d: pd.DataFrame) -> pd.DataFrame:
     """
     if d.empty:
         return pd.DataFrame(columns=["PLAYER_NAME", "GAMES", *PLAYER_METRICS, *ADVANCED_METRICS])
-    g = d.dropna(subset=["PLAYER_NAME"]).groupby("PLAYER_NAME").agg(
+    g = d.dropna(subset=["PLAYER_NAME"]).groupby("PLAYER_NAME", observed=True).agg(
         GAMES=("GAMES_PLAYED", "sum"), PTS=("PTS_TOTAL", "sum"), REB=("REB_TOTAL", "sum"),
         AST=("AST_TOTAL", "sum"), STL=("STL_TOTAL", "sum"), BLK=("BLK_TOTAL", "sum"),
         TOV=("TOV_TOTAL", "sum"), FGM=("FGM_sum", "sum"), FGA=("FGA_sum", "sum"),
@@ -257,7 +257,7 @@ def chapter_teams(load: Callable[[str], pd.DataFrame], season: str) -> None:
             cols[0].metric("League share of close games", f"{league_close:.0f}%")
             cols[1].metric("League share of blowouts", f"{league_blowout:.0f}%")
 
-            per = (g.groupby("TEAM_NAME").agg(games=("PLUS_MINUS", "size"), close=("close", "mean"),
+            per = (g.groupby("TEAM_NAME", observed=True).agg(games=("PLUS_MINUS", "size"), close=("close", "mean"),
                                               blowout=("blowout", "mean"), margin=("PLUS_MINUS", "mean"))
                    .reset_index())
             per = per[per["games"] >= 10].copy()
@@ -323,7 +323,7 @@ def chapter_players(load: Callable[[str], pd.DataFrame], season: str) -> None:
     if prev and not totals.empty:
         def per_player(d: pd.DataFrame) -> pd.DataFrame:
             # Traded players appear once per team, so combine their rows
-            return (d.dropna(subset=["PPG"]).groupby("PLAYER_NAME")
+            return (d.dropna(subset=["PPG"]).groupby("PLAYER_NAME", observed=True)
                     .agg(PPG=("PPG", "mean"), GAMES=("GAMES_PLAYED", "sum")).reset_index())
 
         cur = per_player(totals)
@@ -475,10 +475,10 @@ def chapter_players(load: Callable[[str], pd.DataFrame], season: str) -> None:
                 "Benchmark: the league median streak length across all streak types this season. "
                 "Each type's median is compared with that benchmark and with the previous season."
             )
-            now = streaks.groupby("STREAK_TYPE")["STREAK_LENGTH"].agg(median="median", longest="max").reset_index()
+            now = streaks.groupby("STREAK_TYPE", observed=True)["STREAK_LENGTH"].agg(median="median", longest="max").reset_index()
             if prev:
                 prev_med = (season_rows(load("gold_player_streaks"), prev)
-                            .groupby("STREAK_TYPE")["STREAK_LENGTH"].median().rename("prev_median").reset_index())
+                            .groupby("STREAK_TYPE", observed=True)["STREAK_LENGTH"].median().rename("prev_median").reset_index())
                 now = now.merge(prev_med, on="STREAK_TYPE", how="left")
             else:
                 now["prev_median"] = None
@@ -510,9 +510,9 @@ def chapter_players(load: Callable[[str], pd.DataFrame], season: str) -> None:
             st.info("No Elo data for this season.")
         else:
             elo = elo.sort_values("GAME_DATE")
-            first_elo = elo.groupby("PLAYER_NAME")["NEW_ELO"].first()
-            last_elo = elo.groupby("PLAYER_NAME")["NEW_ELO"].last()
-            games = elo.groupby("PLAYER_NAME").size()
+            first_elo = elo.groupby("PLAYER_NAME", observed=True)["NEW_ELO"].first()
+            last_elo = elo.groupby("PLAYER_NAME", observed=True)["NEW_ELO"].last()
+            games = elo.groupby("PLAYER_NAME", observed=True).size()
             board = pd.DataFrame({"PLAYER_NAME": last_elo.index, "ELO": last_elo.values,
                                   "ELO_START": first_elo.reindex(last_elo.index).values,
                                   "GAMES": games.reindex(last_elo.index).values})

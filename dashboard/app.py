@@ -84,9 +84,29 @@ def list_tables(gold_dir: str) -> list[str]:
     return sorted(p.parent.name for p in Path(gold_dir).glob("*/data.parquet"))
 
 
-@st.cache_data(show_spinner="Loading table...")
+def shrink(df: pd.DataFrame) -> pd.DataFrame:
+    """Use smaller dtypes so large tables fit in the Streamlit Cloud memory limit."""
+    for col in df.select_dtypes("float64").columns:
+        df[col] = df[col].astype("float32")
+    for col in df.select_dtypes("int64").columns:
+        df[col] = pd.to_numeric(df[col], downcast="integer")
+    for col in df.select_dtypes(include=["object", "string"]).columns:
+        if df[col].nunique(dropna=False) < len(df) / 2:
+            df[col] = df[col].astype("category")
+    return df
+
+
+# The rolling tables are too wide for Streamlit Cloud's memory limit; these are the only columns the dashboard reads.
+ROLLING_COLUMNS = {
+    "gold_player_rolling_averages": ["SEASON", "SEASON_TYPE", "PLAYER_NAME", "WINDOW_SIZE", "WINDOW_END_DATE", "PTS_avg"],
+    "gold_team_rolling_averages": ["SEASON", "SEASON_TYPE", "TEAM_NAME", "WINDOW_SIZE", "WINDOW_END_DATE", "WIN_PCT"],
+}
+
+
+@st.cache_resource(show_spinner="Loading table...")
 def load_table(gold_dir: str, table: str) -> pd.DataFrame:
-    return pd.read_parquet(Path(gold_dir) / table / "data.parquet")
+    columns = ROLLING_COLUMNS.get(table)
+    return shrink(pd.read_parquet(Path(gold_dir) / table / "data.parquet", columns=columns))
 
 
 def main() -> None:
