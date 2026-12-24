@@ -153,7 +153,7 @@ def _league_leaders(df: pd.DataFrame) -> None:
     fig.update_yaxes(matches=None, showticklabels=True)
     rows = -(-d["STAT_CATEGORY"].nunique() // 3)
     fig.for_each_annotation(lambda a: a.update(text=a.text.split("=")[-1]))
-    fig.update_layout(height=380 * rows + 120, yaxis={"categoryorder": "total ascending"})
+    fig.update_layout(height=380 * rows + 120, yaxis={"categoryorder": "total descending"})
     show(fig)
 
 
