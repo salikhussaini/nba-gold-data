@@ -23,9 +23,12 @@ def _gold_has_tables(path: Path) -> bool:
     return path.is_dir() and any(path.glob("*/data.parquet"))
 
 
-@st.cache_resource
+@st.cache_resource(ttl="24h", show_spinner="Downloading gold data...")
 def download_gold(url: str) -> str:
-    """Fetch a gold tarball (e.g. a GitHub release asset) and unpack it. Returns the gold folder path."""
+    """Fetch a gold tarball (e.g. a GitHub release asset) and unpack it. Returns the gold folder path.
+
+    Cached for 24 hours so the app picks up each new release without a reboot.
+    """
     import tarfile
     import tempfile
     import urllib.request

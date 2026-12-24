@@ -149,8 +149,8 @@ def _league_leaders(df: pd.DataFrame) -> None:
     d = regular_season(df).sort_values(["STAT_CATEGORY", "RANK"])
     fig = px.bar(d, x="STAT_VALUE", y="PLAYER_NAME", facet_col="STAT_CATEGORY", facet_col_wrap=3,
                  orientation="h", title="Season leaders by category (regular season)")
+    fig.update_xaxes(matches=None, showticklabels=True)
     fig.update_yaxes(matches=None, showticklabels=True)
-    fig.update_layout(height=1200, yaxis={"categoryorder": "total ascending"})
     show(fig)
 
 
