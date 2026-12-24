@@ -155,6 +155,9 @@ def _league_leaders(df: pd.DataFrame) -> None:
     fig.for_each_annotation(lambda a: a.update(text=a.text.split("=")[-1]))
     fig.update_layout(height=380 * rows + 120, yaxis={"categoryorder": "total ascending"})
     show(fig)
+
+
+def _player_rolling(df: pd.DataFrame) -> None:
     d = pick_entity(df, "PLAYER_NAME", key="rolling-player").dropna(subset=["WINDOW_END_DATE"])
     fig = px.line(d.sort_values("WINDOW_END_DATE"), x="WINDOW_END_DATE", y="PTS_avg", color="WINDOW_SIZE",
                   title="Rolling points average by window size")
