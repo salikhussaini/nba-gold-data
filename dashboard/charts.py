@@ -148,9 +148,10 @@ def _player_report_cards(df: pd.DataFrame) -> None:
 def _league_leaders(df: pd.DataFrame) -> None:
     d = regular_season(df).sort_values(["STAT_CATEGORY", "RANK"])
     fig = px.bar(d, x="STAT_VALUE", y="PLAYER_NAME", facet_col="STAT_CATEGORY", facet_col_wrap=3,
+                 facet_col_spacing=0.12, facet_row_spacing=0.1,
                  orientation="h", title="Season leaders by category (regular season)")
     fig.update_xaxes(matches=None, showticklabels=True)
-    fig.update_yaxes(matches=None, showticklabels=True)
+    fig.update_yaxes(matches=None, showticklabels=True, automargin=True)
     rows = -(-d["STAT_CATEGORY"].nunique() // 3)
     fig.for_each_annotation(lambda a: a.update(text=a.text.split("=")[-1]))
     fig.update_layout(height=380 * rows + 120, yaxis={"categoryorder": "total descending"})
