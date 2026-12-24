@@ -59,8 +59,12 @@ GOLD_DIR = resolve_gold_dir()
 
 TABLE_NOTES = {
     "gold_league_averages": "League-wide per-game averages for each season.",
+    "gold_dashboard_story": "Headline story findings per season and season type, one row per finding.",
     "gold_league_leaders": "Top 10 players per stat category, per season.",
     "gold_player_elo_ratings": "Elo rating after every player game (995k rows).",
+    "gold_player_elo_season_latest": "Starting, final, and change in Elo per player-season.",
+    "gold_player_rolling_latest": "Most recent rolling window per player, window size, and season.",
+    "gold_player_season_rates": "Per-game, shooting, and advanced rates per player-season (20+ games).",
     "gold_player_report_cards": "Percentile grades per player-season.",
     "gold_player_rolling_averages": "Player stat averages over rolling game windows.",
     "gold_player_rolling_weeks": "Player stats over rolling 2- and 3-week windows.",
@@ -69,8 +73,10 @@ TABLE_NOTES = {
     "gold_player_streaks": "Consecutive-game streaks (scoring, etc.) per player.",
     "gold_player_weekly_stats": "Player stats per calendar week.",
     "gold_team_game_summary": "One row per team per game.",
+    "gold_team_form_latest": "Last-10-game form for each team as of its final game per season.",
     "gold_team_rolling_averages": "Team stat averages over rolling game windows.",
     "gold_team_rolling_form": "Team last-10-game form.",
+    "gold_team_rolling_latest": "Most recent rolling window per team, window size, and season.",
     "gold_team_rolling_weeks": "Team stats over rolling 2- and 3-week windows.",
     "gold_team_season_summary": "Season record and per-game stats per team.",
     "gold_team_season_totals": "Season totals per team.",

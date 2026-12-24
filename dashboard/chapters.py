@@ -62,47 +62,9 @@ def seasons_back(df: pd.DataFrame, season: str, n: int) -> str | None:
     return seasons[seasons.index(season) - n]
 
 
-def latest_windows(df: pd.DataFrame, name_col: str) -> pd.DataFrame:
-    """Most recent rolling window for each entity and window size."""
-    d = df.dropna(subset=[name_col, "WINDOW_END_DATE"])
-    return d.sort_values("WINDOW_END_DATE").groupby([name_col, "WINDOW_SIZE"]).tail(1)
-
-
 PLAYER_METRICS = ["PPG", "RPG", "APG", "SPG", "BPG", "TOPG", "FG_PCT", "FG3_PCT", "FT_PCT"]
 ADVANCED_METRICS = ["TS_PCT", "EFG_PCT", "AST_TO", "PTS_PER_FGA"]
 TEAM_METRICS = ["WIN_PCT", "PPG", "RPG", "APG", "SPG", "BPG", "TOPG", "FG_PCT", "FG3_PCT", "FT_PCT"]
-
-
-def player_rates(d: pd.DataFrame) -> pd.DataFrame:
-    """Per-game, shooting, and advanced rates per player, summed across any teams. Requires 20+ games.
-
-    Advanced metrics use only the season totals:
-      TS_PCT: true shooting, PTS / (2 * (FGA + 0.44 * FTA))
-      EFG_PCT: effective FG pct, (FGM + 0.5 * 3PM) / FGA
-      AST_TO: assist-to-turnover ratio
-      PTS_PER_FGA: points per field-goal attempt
-    """
-    if d.empty:
-        return pd.DataFrame(columns=["PLAYER_NAME", "GAMES", *PLAYER_METRICS, *ADVANCED_METRICS])
-    g = d.dropna(subset=["PLAYER_NAME"]).groupby("PLAYER_NAME", observed=True).agg(
-        GAMES=("GAMES_PLAYED", "sum"), PTS=("PTS_TOTAL", "sum"), REB=("REB_TOTAL", "sum"),
-        AST=("AST_TOTAL", "sum"), STL=("STL_TOTAL", "sum"), BLK=("BLK_TOTAL", "sum"),
-        TOV=("TOV_TOTAL", "sum"), FGM=("FGM_sum", "sum"), FGA=("FGA_sum", "sum"),
-        FG3M=("FG3M_sum", "sum"), FG3A=("FG3A_sum", "sum"), FTM=("FTM_sum", "sum"), FTA=("FTA_sum", "sum"),
-    ).reset_index()
-    g = g[g["GAMES"] >= 20].copy()
-    return pd.DataFrame({
-        "PLAYER_NAME": g["PLAYER_NAME"], "GAMES": g["GAMES"],
-        "PPG": g["PTS"] / g["GAMES"], "RPG": g["REB"] / g["GAMES"], "APG": g["AST"] / g["GAMES"],
-        "SPG": g["STL"] / g["GAMES"], "BPG": g["BLK"] / g["GAMES"], "TOPG": g["TOV"] / g["GAMES"],
-        "FG_PCT": (g["FGM"] / g["FGA"]).where(g["FGA"] > 0),
-        "FG3_PCT": (g["FG3M"] / g["FG3A"]).where(g["FG3A"] > 0),
-        "FT_PCT": (g["FTM"] / g["FTA"]).where(g["FTA"] > 0),
-        "TS_PCT": (g["PTS"] / (2 * (g["FGA"] + 0.44 * g["FTA"]))).where(g["FGA"] + g["FTA"] > 0),
-        "EFG_PCT": ((g["FGM"] + 0.5 * g["FG3M"]) / g["FGA"]).where(g["FGA"] > 0),
-        "AST_TO": (g["AST"] / g["TOV"]).where(g["TOV"] > 0),
-        "PTS_PER_FGA": (g["PTS"] / g["FGA"]).where(g["FGA"] > 0),
-    })
 
 
 def movers_chart(m: pd.DataFrame, label: str, value: str, title: str) -> None:
@@ -316,6 +278,7 @@ def chapter_teams(load: Callable[[str], pd.DataFrame], season: str) -> None:
 def chapter_players(load: Callable[[str], pd.DataFrame], season: str) -> None:
     st.header("Players")
     all_totals = load("gold_player_season_totals")
+    rates = load("gold_player_season_rates")
     totals = season_rows(all_totals, season)
     prev = previous_season(regular_season(all_totals), season)
 
@@ -381,7 +344,7 @@ def chapter_players(load: Callable[[str], pd.DataFrame], season: str) -> None:
             )
             rows = []
             for s in three_seasons:
-                p = player_rates(season_rows(all_totals, s))
+                p = season_rows(rates, s)
                 if not p.empty:
                     rows.append({"SEASON": s, **{k: round(float(p[k].median()), 3) for k in PLAYER_METRICS}})
             st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
@@ -392,8 +355,8 @@ def chapter_players(load: Callable[[str], pd.DataFrame], season: str) -> None:
             "Advanced metrics: TS% (true shooting, scoring efficiency including free throws), eFG% (field-goal "
             "accuracy with the 3-pointer bonus), AST/TO (assists per turnover), PTS/FGA (points per shot)."
         )
-        now_p = player_rates(season_rows(all_totals, season))
-        prev_p = player_rates(season_rows(all_totals, prev)) if prev else now_p.iloc[0:0]
+        now_p = season_rows(rates, season)
+        prev_p = season_rows(rates, prev) if prev else now_p.iloc[0:0]
         if not now_p.empty:
             all_stats = PLAYER_METRICS + ADVANCED_METRICS
             stat = st.selectbox("Player stat", all_stats, key="player-explorer-stat")
@@ -505,19 +468,12 @@ def chapter_players(load: Callable[[str], pd.DataFrame], season: str) -> None:
             "Elo is a relative rating: only the gap between players matters, not the absolute number. "
             "Benchmark: the league-wide average Elo among players active this season."
         )
-        elo = season_rows(load("gold_player_elo_ratings"), season).dropna(subset=["PLAYER_NAME", "NEW_ELO"])
-        if elo.empty:
+        board = season_rows(load("gold_player_elo_season_latest"), season).dropna(subset=["PLAYER_NAME", "NEW_ELO"])
+        board = board.rename(columns={"NEW_ELO": "ELO", "SEASON_ELO_CHANGE": "CHANGE"})
+        board = board[board["GAMES"] >= 10].copy()
+        if board.empty:
             st.info("No Elo data for this season.")
         else:
-            elo = elo.sort_values("GAME_DATE")
-            first_elo = elo.groupby("PLAYER_NAME", observed=True)["NEW_ELO"].first()
-            last_elo = elo.groupby("PLAYER_NAME", observed=True)["NEW_ELO"].last()
-            games = elo.groupby("PLAYER_NAME", observed=True).size()
-            board = pd.DataFrame({"PLAYER_NAME": last_elo.index, "ELO": last_elo.values,
-                                  "ELO_START": first_elo.reindex(last_elo.index).values,
-                                  "GAMES": games.reindex(last_elo.index).values})
-            board["CHANGE"] = board["ELO"] - board["ELO_START"]
-            board = board[board["GAMES"] >= 10].copy()
             bench_elo = float(board["ELO"].mean())
             cols = st.columns(2)
             cols[0].metric("League average Elo", f"{bench_elo:.0f}")
@@ -581,7 +537,7 @@ def chapter_form(load: Callable[[str], pd.DataFrame], season: str) -> None:
         "Benchmarks: the league median (and top-quartile line, the 75th percentile) for points, "
         "and the .500 line for team win pct."
     )
-    player_latest = latest_windows(regular_season(load("gold_player_rolling_averages")), "PLAYER_NAME")
+    player_latest = season_rows(load("gold_player_rolling_latest"), season)
     if not player_latest.empty:
         summary = player_latest.groupby("WINDOW_SIZE")["PTS_avg"].agg(
             median="median", top_quartile=lambda s: s.quantile(0.75)).reset_index()
@@ -591,7 +547,7 @@ def chapter_form(load: Callable[[str], pd.DataFrame], season: str) -> None:
         fig.update_layout(xaxis_title="Window size (games)", yaxis_title="Points per game")
         show(fig)
 
-    team_latest = latest_windows(regular_season(load("gold_team_rolling_averages")), "TEAM_NAME")
+    team_latest = season_rows(load("gold_team_rolling_latest"), season)
     if not team_latest.empty:
         share = team_latest.groupby("WINDOW_SIZE")["WIN_PCT"].agg(
             pct_above=lambda s: (s > 0.5).mean() * 100).reset_index()
@@ -675,102 +631,13 @@ def chapter_health(load: Callable[[str], pd.DataFrame], gold_dir: Path, notes: d
 
 
 def story_summary(load: Callable[[str], pd.DataFrame], season: str) -> list[str]:
-    """Headline findings for the selected season, computed from the gold tables."""
-    lines: list[str] = []
-    league = regular_season(load("gold_league_averages")).sort_values("SEASON")
-    now = league[league["SEASON"].astype(str) == season]
-    if not now.empty:
-        ppg = now["PPG"].iloc[0]
-        parts = []
-        for n, label in [(1, "vs"), (2, "vs")]:
-            ref = seasons_back(league, season, n)
-            if ref:
-                parts.append(f"{ppg - league[league['SEASON'].astype(str) == ref]['PPG'].iloc[0]:+.1f} {label} {ref}")
-        detail = f" ({'; '.join(parts)})" if parts else ""
-        lines.append(f"**Scoring ({league['SEASON_TYPE'].iloc[0]}):** {ppg:.1f} points per player per game "
-                     f"in {season}{detail}.")
-
-    prev = previous_season(load("gold_team_season_summary"), season)
-    summary = regular_season(load("gold_team_season_summary"))
-    cur_t = summary[summary["SEASON"].astype(str) == season]
-    if prev and not cur_t.empty:
-        old_t = summary[summary["SEASON"].astype(str) == prev]
-        m = cur_t[["TEAM_NAME", "WIN_PCT"]].merge(old_t[["TEAM_NAME", "WIN_PCT"]], on="TEAM_NAME",
-                                                  suffixes=("", "_prev"))
-        if not m.empty:
-            improved = int((m["WIN_PCT"] > m["WIN_PCT_prev"]).sum())
-            text = f"**Teams:** {improved} of {len(m)} improved their win pct versus {prev}"
-            back_t = seasons_back(summary, season, 2)
-            if back_t:
-                old_back = summary[summary["SEASON"].astype(str) == back_t][["TEAM_NAME", "WIN_PCT"]]
-                mb = cur_t[["TEAM_NAME", "WIN_PCT"]].merge(old_back, on="TEAM_NAME", suffixes=("", "_back"))
-                text += f", and {int((mb['WIN_PCT'] > mb['WIN_PCT_back']).sum())} of {len(mb)} versus {back_t}"
-            lines.append(text + "; the .500 line is the break-even benchmark.")
-
-    all_totals = load("gold_player_season_totals")
-    now_p = player_rates(season_rows(all_totals, season))
-    prev_player = previous_season(regular_season(all_totals), season)
-    prev_p = player_rates(season_rows(all_totals, prev_player)) if prev_player else now_p.iloc[0:0]
-    if not now_p.empty and not prev_p.empty:
-        both = now_p[["PLAYER_NAME", "PPG"]].merge(prev_p[["PLAYER_NAME", "PPG"]], on="PLAYER_NAME",
-                                                   suffixes=("", "_prev"))
-        if not both.empty:
-            share = (both["PPG"] > both["PPG_prev"]).mean() * 100
-            text = f"**Players:** {share:.0f}% of players (20+ games in both seasons) scored more per game than in {prev_player}"
-            back_p = seasons_back(regular_season(all_totals), season, 2)
-            if back_p:
-                older = player_rates(season_rows(all_totals, back_p))[["PLAYER_NAME", "PPG"]]
-                both2 = now_p[["PLAYER_NAME", "PPG"]].merge(older, on="PLAYER_NAME", suffixes=("", "_back")).dropna()
-                if not both2.empty:
-                    share2 = (both2["PPG"] > both2["PPG_back"]).mean() * 100
-                    text += f", and {share2:.0f}% versus {back_p}"
-            lines.append(text + ".")
-
-    po = load("gold_league_averages")
-    po_now = po[(po["SEASON"].astype(str) == season) & (po["SEASON_TYPE"] == "Playoffs")]
-    reg_now = po[(po["SEASON"].astype(str) == season) & (po["SEASON_TYPE"] == REGULAR)]
-    if not po_now.empty and not reg_now.empty:
-        diff = po_now["PPG"].iloc[0] - reg_now["PPG"].iloc[0]
-        lines.append(f"**Playoffs:** league scoring is {diff:+.1f} points per player per game in the playoffs "
-                     f"compared with the regular season ({season}).")
-    games = regular_season(load("gold_team_game_summary"))
-    games = games[games["SEASON_YEAR"].astype(str) == season]
-    if not games.empty:
-        close = float((games["PLUS_MINUS"].abs() <= 5).mean() * 100)
-        lines.append(f"**Games:** {close:.0f}% of {season} games were decided by 5 points or fewer "
-                     f"(the close-game benchmark).")
-
-    all_totals = load("gold_player_season_totals")
-    now_p = player_rates(season_rows(all_totals, season))
-    prev_key = previous_season(regular_season(all_totals), season)
-    if not now_p.empty and prev_key:
-        prev_p = player_rates(season_rows(all_totals, prev_key))
-        if not prev_p.empty:
-            ts_now, ts_prev = float(now_p["TS_PCT"].median()), float(prev_p["TS_PCT"].median())
-            lines.append(f"**Efficiency:** the median player's true shooting (TS%) is {ts_now:.3f}, "
-                         f"{ts_now - ts_prev:+.3f} versus {prev_key}.")
-
-    form = regular_season(load("gold_team_rolling_form"))
-    form = form[form["SEASON"].astype(str) == season]
-    if not form.empty:
-        latest = form.sort_values("GAME_DATE").groupby("TEAM_NAME").tail(1)
-        hot = latest.nlargest(1, "LAST_10_WIN_PCT").iloc[0]
-        lines.append(f"**Form:** {hot['TEAM_NAME']} is the hottest team over its last 10 games "
-                     f"({int(hot['LAST_10_WINS'])}-{int(hot['LAST_10_LOSSES'])}).")
-
-    elo = season_rows(load("gold_player_elo_ratings"), season).dropna(subset=["PLAYER_NAME", "NEW_ELO"])
-    if not elo.empty:
-        elo_last = elo.sort_values("GAME_DATE").groupby("PLAYER_NAME").tail(1)
-        top_elo = elo_last.nlargest(1, "NEW_ELO").iloc[0]
-        lines.append(f"**Elo:** {top_elo['PLAYER_NAME']} leads the power rankings at {top_elo['NEW_ELO']:.0f} "
-                     f"(relative rating, so compare gaps, not absolute values).")
-
-    streaks = season_rows(load("gold_player_streaks"), season)
-    if not streaks.empty:
-        top_streak = streaks.nlargest(1, "STREAK_LENGTH").iloc[0]
-        lines.append(f"**Streaks:** the longest {season} run is {top_streak['PLAYER_NAME']}'s "
-                     f"{int(top_streak['STREAK_LENGTH'])}-game {top_streak['STREAK_TYPE']} streak.")
-    return lines
+    """Headline findings for the selected season and season type, precomputed by gold_load.py."""
+    story = load("gold_dashboard_story")
+    if story.empty:
+        return []
+    rows = story[(story["SEASON"].astype(str) == season)
+                 & (story["SEASON_TYPE"] == st.session_state.get("season_type", REGULAR))]
+    return rows.sort_values("LINE_ORDER")["TEXT"].tolist()
 
 
 CHAPTER_FUNCTIONS = {
