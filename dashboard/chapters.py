@@ -39,15 +39,21 @@ def regular_season(df: pd.DataFrame) -> pd.DataFrame:
     """Rows for the season type picked in the sidebar (set in session_state by app.py)."""
     season_type = st.session_state.get("season_type", REGULAR)
     if "SEASON_TYPE" in df.columns:
+        if season_type == "All":
+            return df
         return df[df["SEASON_TYPE"] == season_type]
     return df
 
 
 def season_rows(df: pd.DataFrame, season: str) -> pd.DataFrame:
+    if season == "All":
+        return regular_season(df)
     return regular_season(df[df["SEASON"].astype(str) == season])
 
 
 def previous_season(df: pd.DataFrame, season: str) -> str | None:
+    if season == "All":
+        return None
     seasons = sorted(df["SEASON"].dropna().astype(str).unique())
     if season not in seasons or seasons.index(season) == 0:
         return None
@@ -56,6 +62,8 @@ def previous_season(df: pd.DataFrame, season: str) -> str | None:
 
 def seasons_back(df: pd.DataFrame, season: str, n: int) -> str | None:
     """Season n steps before the given one, or None if the data doesn't go back that far."""
+    if season == "All":
+        return None
     seasons = sorted(df["SEASON"].dropna().astype(str).unique())
     if season not in seasons or seasons.index(season) - n < 0:
         return None

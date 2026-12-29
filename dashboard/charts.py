@@ -27,6 +27,8 @@ def regular_season(df: pd.DataFrame) -> pd.DataFrame:
     """Rows for the season type picked in the sidebar (set in session_state by app.py)."""
     season_type = st.session_state.get("season_type", "Regular Season")
     if "SEASON_TYPE" in df.columns:
+        if season_type == "All":
+            return df
         return df[df["SEASON_TYPE"] == season_type]
     return df
 

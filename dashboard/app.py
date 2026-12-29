@@ -131,6 +131,7 @@ def main() -> None:
         return load_table(str(GOLD_DIR), table)
 
     season_types = sorted(load("gold_player_season_totals")["SEASON_TYPE"].dropna().astype(str).unique())
+    season_types = ["All"] + list(season_types)
     default_type = season_types.index("Regular Season") if "Regular Season" in season_types else 0
     with st.sidebar:
         st.header("Story")
@@ -140,8 +141,13 @@ def main() -> None:
         st.session_state["season_type"] = season_type
 
     base = load("gold_league_averages")
-    seasons = sorted(base[base["SEASON_TYPE"] == season_type]["SEASON"].dropna().astype(str).unique(), reverse=True)
-    if not seasons:
+    # Get seasons for the selected season type, or all seasons if "All" is selected
+    if season_type == "All":
+        seasons = sorted(base["SEASON"].dropna().astype(str).unique(), reverse=True)
+    else:
+        seasons = sorted(base[base["SEASON_TYPE"] == season_type]["SEASON"].dropna().astype(str).unique(), reverse=True)
+    seasons = ["All"] + list(seasons)
+    if not seasons or seasons == ["All"]:
         st.warning(f"No seasons for {season_type}.")
         return
     with st.sidebar:
