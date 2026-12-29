@@ -71,8 +71,14 @@ def render_heatmap(df: pd.DataFrame, name_col: str, season_col: str, metric: str
     show(fig)
 
 
-def render_compare(df: pd.DataFrame, table: str) -> None:
-    """Side-by-side comparison of 2-6 players or teams."""
+def render_compare(df: pd.DataFrame, table: str, season: str | None = None) -> None:
+    """Side-by-side comparison of 2-6 players or teams.
+
+    df holds every season. The radar and bars use `season`; the trend chart uses all seasons.
+    """
+    all_seasons = df
+    if season is not None and season != "All" and "SEASON" in df.columns:
+        df = df[df["SEASON"].astype(str) == season]
     name_col = next((c for c in NAME_COLUMNS if c in df.columns), None)
     metrics = metric_columns(df)
     if name_col is None or not metrics:
@@ -107,12 +113,35 @@ def render_compare(df: pd.DataFrame, table: str) -> None:
         bars.update_layout(showlegend=False, height=200 * ((len(chosen_metrics) + 2) // 3) + 120)
         show(bars)
 
-    date_col = next((c for c in DATE_COLUMNS if c in df.columns), None)
-    if date_col:
+    if name_col == "PLAYER_NAME" and "GAMES_PLAYED" in all_seasons.columns:
+        picked = all_seasons[all_seasons[name_col].astype(str).isin(chosen)].assign(
+            **{name_col: lambda d: d[name_col].astype(str)})
+        career = picked.groupby(name_col, observed=True).agg(
+            SEASONS_PLAYED=("SEASON", "nunique"), CAREER_GAMES=("GAMES_PLAYED", "sum")).reset_index()
+        this_season = (df[df[name_col].astype(str).isin(chosen)]
+                       .assign(**{name_col: lambda d: d[name_col].astype(str)})
+                       .groupby(name_col, observed=True)["GAMES_PLAYED"].sum()
+                       .rename("GAMES_THIS_SEASON").reset_index())
+        games_table = career.merge(this_season, on=name_col, how="left")
+        table_cols = [name_col, "SEASONS_PLAYED", "CAREER_GAMES"]
+        if season != "All":
+            table_cols.insert(1, "GAMES_THIS_SEASON")
+        st.dataframe(games_table[table_cols], width="stretch", hide_index=True)
+        st.caption("Seasons played and career games count regular-season rows across every season in the data.")
+
+    date_col = next((c for c in DATE_COLUMNS if c in all_seasons.columns), None)
+    if date_col or "SEASON" in all_seasons.columns:
         metric_ts = st.selectbox("Metric over time", chosen_metrics, key=f"{key}-ts")
-        ts = df[df[name_col].astype(str).isin(chosen)].dropna(subset=[date_col, metric_ts])
-        fig = px.line(ts.sort_values(date_col), x=date_col, y=metric_ts, color=name_col,
-                      title=f"{metric_ts} over time")
+        in_chosen = all_seasons[all_seasons[name_col].astype(str).isin(chosen)]
+        if date_col:
+            ts = in_chosen.dropna(subset=[date_col, metric_ts])
+            fig = px.line(ts.sort_values(date_col), x=date_col, y=metric_ts, color=name_col,
+                          title=f"{metric_ts} over time")
+        else:
+            # Season-level tables: average each name's metric within each season (traded players have one row per team)
+            ts = in_chosen.groupby([name_col, "SEASON"], observed=True)[metric_ts].mean().reset_index()
+            fig = px.line(ts.sort_values("SEASON"), x="SEASON", y=metric_ts, color=name_col, markers=True,
+                          title=f"{metric_ts} by season, all seasons")
         show(fig)
 
 

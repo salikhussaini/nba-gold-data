@@ -151,7 +151,8 @@ def main() -> None:
         st.warning(f"No seasons for {season_type}.")
         return
     with st.sidebar:
-        season = st.selectbox("Season", seasons, help="Compared with the season before it where a chapter shows changes.")
+        season = st.selectbox("Season", seasons, index=1 if len(seasons) > 1 else 0,
+                              help="Compared with the season before it where a chapter shows changes.")
         st.caption(f"Source: {GOLD_DIR}")
 
     if chapter == CHAPTERS[-1]:

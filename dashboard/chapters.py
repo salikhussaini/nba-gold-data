@@ -162,12 +162,14 @@ def chapter_teams(load: Callable[[str], pd.DataFrame], season: str) -> None:
             return
         
         st.info("**Showing aggregated statistics across all seasons**")
-        # Show average stats across all seasons
-        team_stats = ["WIN_PCT", "PPG", "RPG", "APG"]
-        agg_by_team = this_season.groupby("TEAM_NAME", observed=True)[team_stats].mean()
-        st.dataframe(agg_by_team.round(3), width="stretch")
+        career = this_season.groupby("TEAM_NAME", observed=True).agg(
+            SEASONS=("SEASON", "nunique"), WINS=("WINS", "sum"), LOSSES=("LOSSES", "sum"),
+            PPG=("PPG", "mean")).reset_index()
+        career["WIN_PCT"] = (career["WINS"] / (career["WINS"] + career["LOSSES"])).round(3)
+        st.subheader("Career records (regular season)")
+        st.dataframe(career.sort_values("WIN_PCT", ascending=False).round(3), width="stretch", hide_index=True)
         
-        render_charts(this_season, "gold_team_season_summary")
+        render_heatmap(this_season, "TEAM_NAME", "SEASON", "WIN_PCT")
         return
     
     # Specific season analysis (not "All")
@@ -330,14 +332,26 @@ def chapter_players(load: Callable[[str], pd.DataFrame], season: str) -> None:
             return
         
         st.info("**Showing aggregated statistics across all seasons**")
-        # Show average stats across all seasons
-        player_stats = ["PPG", "RPG", "APG", "SPG", "BPG"]
-        # Aggregate by player
-        agg_by_player = totals.groupby("PLAYER_NAME", observed=True)[player_stats].mean()
-        st.dataframe(agg_by_player.round(3), width="stretch")
+        career = totals.groupby("PLAYER_NAME", observed=True).agg(
+            SEASONS_PLAYED=("SEASON", "nunique"), CAREER_GAMES=("GAMES_PLAYED", "sum"),
+            PTS=("PTS_TOTAL", "sum"), REB=("REB_TOTAL", "sum"), AST=("AST_TOTAL", "sum")).reset_index()
+        career = career[career["CAREER_GAMES"] >= 100].copy()
+        career["PPG"] = (career["PTS"] / career["CAREER_GAMES"]).round(1)
+        career["RPG"] = (career["REB"] / career["CAREER_GAMES"]).round(1)
+        career["APG"] = (career["AST"] / career["CAREER_GAMES"]).round(1)
+        st.subheader("Career leaders (regular season, 100+ career games)")
+        st.dataframe(career.nlargest(25, "PTS")[["PLAYER_NAME", "SEASONS_PLAYED", "CAREER_GAMES", "PTS", "PPG", "RPG", "APG"]],
+                     width="stretch", hide_index=True)
         
-        render_charts(totals, "gold_player_season_totals")
-    else:
+        top = career.nlargest(15, "PTS")
+        show(px.bar(top.sort_values("PTS"), x="PTS", y="PLAYER_NAME", orientation="h",
+                    title="Career regular-season points, top 15"))
+        trend = (regular_season(rates).groupby("SEASON", observed=True)["PPG"]
+                 .agg(median="median", top_quartile=lambda s: s.quantile(0.75)).reset_index().sort_values("SEASON"))
+        show(px.line(trend.melt(id_vars="SEASON", var_name="series", value_name="PPG"),
+                     x="SEASON", y="PPG", color="series", markers=True,
+                     title="Points per game by season: league median vs top quartile (20+ games)"))
+
         totals = season_rows(all_totals, season)
         prev = previous_season(regular_season(all_totals), season)
 
@@ -528,11 +542,13 @@ def chapter_players(load: Callable[[str], pd.DataFrame], season: str) -> None:
             "Elo is a relative rating: only the gap between players matters, not the absolute number. "
             "Benchmark: the league-wide average Elo among players active this season."
         )
-        board = season_rows(load("gold_player_elo_season_latest"), season).dropna(subset=["PLAYER_NAME", "NEW_ELO"])
+        elo_latest = load("gold_player_elo_season_latest")
+        board = (season_rows(elo_latest, season) if season != "All" else elo_latest.iloc[0:0])
+        board = board.dropna(subset=["PLAYER_NAME", "NEW_ELO"])
         board = board.rename(columns={"NEW_ELO": "ELO", "SEASON_ELO_CHANGE": "CHANGE"})
         board = board[board["GAMES"] >= 10].copy()
         if board.empty:
-            st.info("No Elo data for this season.")
+            st.info("No Elo data for this season. Elo is rated one season at a time, so pick a season.")
         else:
             bench_elo = float(board["ELO"].mean())
             cols = st.columns(2)
@@ -554,10 +570,11 @@ def chapter_players(load: Callable[[str], pd.DataFrame], season: str) -> None:
             "Benchmark: each player's own season average points per game (from season totals). "
             "A positive gap means they outscored their own average against that specific opponent."
         )
-        splits = season_rows(load("gold_player_splits_by_opponent"), season)
+        splits_all = load("gold_player_splits_by_opponent")
+        splits = (season_rows(splits_all, season) if season != "All" else splits_all.iloc[0:0])
         splits = splits[splits["GAMES_VS_OPPONENT"] >= 3]
         if splits.empty or totals.empty:
-            st.info("Not enough matchup data (3+ games vs one opponent) for this season.")
+            st.info("Matchup data is per season. Pick a season to see it (needs 3+ games vs one opponent).")
         else:
             overall = totals[["PLAYER_NAME", "PPG"]].rename(columns={"PPG": "SEASON_PPG"})
             merged = splits.merge(overall, on="PLAYER_NAME", how="left").dropna(subset=["SEASON_PPG"])
@@ -591,6 +608,9 @@ def chapter_form(load: Callable[[str], pd.DataFrame], season: str) -> None:
     with team_tab:
         render_charts(load("gold_team_rolling_averages"), "gold_team_rolling_averages")
 
+    if season == "All":
+        st.caption("The rolling charts above already cover every season. The benchmark below compares one season's latest windows.")
+        return
     st.subheader("Rolling benchmarks: where the latest windows sit")
     st.caption(
         "Each player's or team's most recent window for every window size. "
@@ -659,9 +679,9 @@ def chapter_head_to_head(load: Callable[[str], pd.DataFrame], season: str) -> No
     st.header("Head to head")
     kind = st.radio("Compare", ["Players", "Teams"], horizontal=True, key="h2h-kind")
     if kind == "Players":
-        render_compare(season_rows(load("gold_player_season_totals"), season), "gold_player_season_totals")
+        render_compare(regular_season(load("gold_player_season_totals")), "gold_player_season_totals", season)
     else:
-        render_compare(season_rows(load("gold_team_season_summary"), season), "gold_team_season_summary")
+        render_compare(regular_season(load("gold_team_season_summary")), "gold_team_season_summary", season)
 
 
 def chapter_health(load: Callable[[str], pd.DataFrame], gold_dir: Path, notes: dict[str, str]) -> None:
