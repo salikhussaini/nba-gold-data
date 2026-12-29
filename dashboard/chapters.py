@@ -87,56 +87,90 @@ def movers_chart(m: pd.DataFrame, label: str, value: str, title: str) -> None:
 def chapter_league(load: Callable[[str], pd.DataFrame], season: str) -> None:
     st.header("The league")
     averages = regular_season(load("gold_league_averages")).sort_values("SEASON")
-    this_season = averages[averages["SEASON"].astype(str) == season]
-    if averages.empty or this_season.empty:
-        st.info("No league averages for this season and season type.")
-        return
+    
+    if season == "All":
+        # For "All" seasons, show aggregate stats
+        this_season = averages.groupby(averages["SEASON_TYPE"], observed=True)[["PPG", "RPG", "APG"]].mean()
+        if this_season.empty:
+            st.info("No league averages for this season type.")
+            return
+        
+        st.info("**Showing aggregated statistics across all seasons**")
+        for idx, (season_type, row) in enumerate(this_season.iterrows()):
+            cols = st.columns(3)
+            for col, stat in zip(cols, ["PPG", "RPG", "APG"]):
+                col.metric(f"{stat} per player ({season_type})", f"{row[stat]:.1f}")
+        
+        render_charts(averages, "gold_league_averages")
+    else:
+        this_season = averages[averages["SEASON"].astype(str) == season]
+        if averages.empty or this_season.empty:
+            st.info("No league averages for this season and season type.")
+            return
 
-    first = averages["SEASON"].iloc[0]
-    base = averages.iloc[0]
-    now = this_season.iloc[0]
-    cols = st.columns(3)
-    for col, stat in zip(cols, ["PPG", "RPG", "APG"]):
-        col.metric(f"{stat} per player, {season}", f"{now[stat]:.1f}", f"{now[stat] - base[stat]:+.1f} since {first}")
-    st.caption(
-        f"Scoring moved from {base['PPG']:.1f} to {now['PPG']:.1f} points per player per game "
-        f"between {first} and {season}. Benchmark: the first season in the data ({first}) is the baseline "
-        f"for the change figures above."
-    )
-    three = [s for s in [seasons_back(averages, season, 2), previous_season(averages, season), season] if s]
-    if len(three) > 1:
-        with st.expander("Three-season comparison"):
-            st.caption(
-                "League averages per player per game for each season. Benchmark: the oldest season shown; "
-                "each row is compared with it."
-            )
-            trio = averages[averages["SEASON"].astype(str).isin(three)][["SEASON", "PPG", "RPG", "APG", "FG_PCT"]]
-            st.dataframe(trio.round(3), width="stretch", hide_index=True)
-
-    render_charts(averages, "gold_league_averages")
-
-    with st.expander("Regular season vs playoffs"):
+        first = averages["SEASON"].iloc[0]
+        base = averages.iloc[0]
+        now = this_season.iloc[0]
+        cols = st.columns(3)
+        for col, stat in zip(cols, ["PPG", "RPG", "APG"]):
+            col.metric(f"{stat} per player, {season}", f"{now[stat]:.1f}", f"{now[stat] - base[stat]:+.1f} since {first}")
         st.caption(
-            "Benchmark: the regular-season line. Each season's playoff value shows how per-player production "
-            "shifts in the postseason."
+            f"Scoring moved from {base['PPG']:.1f} to {now['PPG']:.1f} points per player per game "
+            f"between {first} and {season}. Benchmark: the first season in the data ({first}) is the baseline "
+            f"for the change figures above."
         )
-        all_league = load("gold_league_averages")
-        both_types = all_league[all_league["SEASON_TYPE"].isin([REGULAR, "Playoffs"])]
-        if not both_types.empty:
-            chart = both_types.melt(id_vars=["SEASON", "SEASON_TYPE"], value_vars=["PPG", "RPG", "APG"],
-                                    var_name="stat", value_name="value").sort_values("SEASON")
-            fig = px.line(chart, x="SEASON", y="value", color="SEASON_TYPE", facet_col="stat", markers=True,
-                          title="League averages per player per game: regular season vs playoffs")
-            fig.update_yaxes(matches=None, showticklabels=True)
-            show(fig)
+        three = [s for s in [seasons_back(averages, season, 2), previous_season(averages, season), season] if s]
+        if len(three) > 1:
+            with st.expander("Three-season comparison"):
+                st.caption(
+                    "League averages per player per game for each season. Benchmark: the oldest season shown; "
+                    "each row is compared with it."
+                )
+                trio = averages[averages["SEASON"].astype(str).isin(three)][["SEASON", "PPG", "RPG", "APG", "FG_PCT"]]
+                st.dataframe(trio.round(3), width="stretch", hide_index=True)
 
-    st.subheader(f"Season leaders, {season}")
-    render_charts(season_rows(load("gold_league_leaders"), season), "gold_league_leaders")
+        render_charts(averages, "gold_league_averages")
+
+        with st.expander("Regular season vs playoffs"):
+            st.caption(
+                "Benchmark: the regular-season line. Each season's playoff value shows how per-player production "
+                "shifts in the postseason."
+            )
+            all_league = load("gold_league_averages")
+            both_types = all_league[all_league["SEASON_TYPE"].isin([REGULAR, "Playoffs"])]
+            if not both_types.empty:
+                chart = both_types.melt(id_vars=["SEASON", "SEASON_TYPE"], value_vars=["PPG", "RPG", "APG"],
+                                        var_name="stat", value_name="value").sort_values("SEASON")
+                fig = px.line(chart, x="SEASON", y="value", color="SEASON_TYPE", facet_col="stat", markers=True,
+                              title="League averages per player per game: regular season vs playoffs")
+                fig.update_yaxes(matches=None, showticklabels=True)
+                show(fig)
+
+        st.subheader(f"Season leaders, {season}")
+        render_charts(season_rows(load("gold_league_leaders"), season), "gold_league_leaders")
 
 
 def chapter_teams(load: Callable[[str], pd.DataFrame], season: str) -> None:
     st.header("Teams")
     summary = regular_season(load("gold_team_season_summary"))
+    
+    if season == "All":
+        # For "All" seasons, show aggregate stats
+        this_season = summary
+        if this_season.empty:
+            st.info("No team data for this season type.")
+            return
+        
+        st.info("**Showing aggregated statistics across all seasons**")
+        # Show average stats across all seasons
+        team_stats = ["WIN_PCT", "PPG", "RPG", "APG"]
+        agg_by_team = this_season.groupby("TEAM_NAME", observed=True)[team_stats].mean()
+        st.dataframe(agg_by_team.round(3), width="stretch")
+        
+        render_charts(this_season, "gold_team_season_summary")
+        return
+    
+    # Specific season analysis (not "All")
     this_season = summary[summary["SEASON"].astype(str) == season]
     prev = previous_season(summary, season)
     if this_season.empty:
@@ -287,118 +321,135 @@ def chapter_players(load: Callable[[str], pd.DataFrame], season: str) -> None:
     st.header("Players")
     all_totals = load("gold_player_season_totals")
     rates = load("gold_player_season_rates")
-    totals = season_rows(all_totals, season)
-    prev = previous_season(regular_season(all_totals), season)
+    
+    if season == "All":
+        # For "All" seasons, show aggregate stats
+        totals = regular_season(all_totals)
+        if totals.empty:
+            st.info("No player data for this season type.")
+            return
+        
+        st.info("**Showing aggregated statistics across all seasons**")
+        # Show average stats across all seasons
+        player_stats = ["PPG", "RPG", "APG", "SPG", "BPG"]
+        # Aggregate by player
+        agg_by_player = totals.groupby("PLAYER_NAME", observed=True)[player_stats].mean()
+        st.dataframe(agg_by_player.round(3), width="stretch")
+        
+        render_charts(totals, "gold_player_season_totals")
+    else:
+        totals = season_rows(all_totals, season)
+        prev = previous_season(regular_season(all_totals), season)
 
-    m = pd.DataFrame()
-    if prev and not totals.empty:
-        def per_player(d: pd.DataFrame) -> pd.DataFrame:
-            # Traded players appear once per team, so combine their rows
-            return (d.dropna(subset=["PPG"]).groupby("PLAYER_NAME", observed=True)
-                    .agg(PPG=("PPG", "mean"), GAMES=("GAMES_PLAYED", "sum")).reset_index())
+        m = pd.DataFrame()
+        if prev and not totals.empty:
+            def per_player(d: pd.DataFrame) -> pd.DataFrame:
+                # Traded players appear once per team, so combine their rows
+                return (d.dropna(subset=["PPG"]).groupby("PLAYER_NAME", observed=True)
+                        .agg(PPG=("PPG", "mean"), GAMES=("GAMES_PLAYED", "sum")).reset_index())
 
-        cur = per_player(totals)
-        old = per_player(season_rows(all_totals, prev))
-        m = cur.merge(old, on="PLAYER_NAME", suffixes=("", "_prev"))
-        m = m[(m["GAMES"] >= 20) & (m["GAMES_prev"] >= 20)].copy()
-        m["change"] = m["PPG"] - m["PPG_prev"]
+            cur = per_player(totals)
+            old = per_player(season_rows(all_totals, prev))
+            m = cur.merge(old, on="PLAYER_NAME", suffixes=("", "_prev"))
+            m = m[(m["GAMES"] >= 20) & (m["GAMES_prev"] >= 20)].copy()
+            m["change"] = m["PPG"] - m["PPG_prev"]
 
-    league = regular_season(load("gold_league_averages"))
-    league_now = league[league["SEASON"].astype(str) == season]
-    league_prev = league[league["SEASON"].astype(str) == prev] if prev else league.iloc[0:0]
+        league = regular_season(load("gold_league_averages"))
+        league_now = league[league["SEASON"].astype(str) == season]
+        league_prev = league[league["SEASON"].astype(str) == prev] if prev else league.iloc[0:0]
 
-    if not m.empty:
-        cols = st.columns(3)
-        cols[0].metric("Players compared (20+ games both seasons)", f"{len(m):,}")
-        cols[1].metric("Players who scored more", f"{int((m['change'] > 0).sum()):,} of {len(m):,}")
-        cols[2].metric("Median change in points per game", f"{m['change'].median():+.1f}")
-        st.caption(
-            f"Benchmark: the league average points per player per game. "
-            f"Changes are measured against {prev}, for players with 20+ games in both seasons."
-        )
-
-    if not league_now.empty and not league_prev.empty:
-        st.caption(
-            f"League average points per player per game: {league_prev['PPG'].iloc[0]:.1f} in {prev}, "
-            f"{league_now['PPG'].iloc[0]:.1f} in {season}."
-        )
-
-    if not m.empty:
-        st.subheader(f"Biggest scoring changes, {season} vs {prev}")
-        movers_chart(m, "PLAYER_NAME", "change", f"Change in points per game, {season} vs {prev}")
-
-        with st.expander(f"Every player, {prev} vs {season}"):
+        if not m.empty:
+            cols = st.columns(3)
+            cols[0].metric("Players compared (20+ games both seasons)", f"{len(m):,}")
+            cols[1].metric("Players who scored more", f"{int((m['change'] > 0).sum()):,} of {len(m):,}")
+            cols[2].metric("Median change in points per game", f"{m['change'].median():+.1f}")
             st.caption(
-                "Each dot is a player. Dots above the dashed diagonal scored more this season; "
-                "dots below scored less. The diagonal is the no-change benchmark."
+                f"Benchmark: the league average points per player per game. "
+                f"Changes are measured against {prev}, for players with 20+ games in both seasons."
             )
-            fig = px.scatter(m, x="PPG_prev", y="PPG", hover_name="PLAYER_NAME",
-                             title=f"Points per game: {prev} (x) vs {season} (y)")
-            lo = float(min(m["PPG_prev"].min(), m["PPG"].min()))
-            hi = float(max(m["PPG_prev"].max(), m["PPG"].max()))
-            fig.add_scatter(x=[lo, hi], y=[lo, hi], mode="lines", name="No change (benchmark)",
-                            line=dict(dash="dash"))
-            fig.update_layout(xaxis_title=f"PPG {prev}", yaxis_title=f"PPG {season}")
-            show(fig)
 
-    render_charts(totals, "gold_player_season_totals")
-
-    three_seasons = [s for s in [seasons_back(regular_season(all_totals), season, 2), prev, season] if s]
-    if len(three_seasons) > 1:
-        with st.expander("League median player, three seasons"):
+        if not league_now.empty and not league_prev.empty:
             st.caption(
-                "Median of each stat across players with 20+ games, season by season. "
-                "Benchmark: the oldest season shown."
+                f"League average points per player per game: {league_prev['PPG'].iloc[0]:.1f} in {prev}, "
+                f"{league_now['PPG'].iloc[0]:.1f} in {season}."
             )
-            rows = []
-            for s in three_seasons:
-                p = season_rows(rates, s)
-                if not p.empty:
-                    rows.append({"SEASON": s, **{k: round(float(p[k].median()), 3) for k in PLAYER_METRICS}})
-            st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
 
-    with st.expander(f"Player stat explorer, {season} vs {prev or 'previous'}"):
-        st.caption(
-            "Benchmark: the league median player (20+ games). The top-quartile line is the 75th percentile. "
-            "Advanced metrics: TS% (true shooting, scoring efficiency including free throws), eFG% (field-goal "
-            "accuracy with the 3-pointer bonus), AST/TO (assists per turnover), PTS/FGA (points per shot)."
-        )
-        now_p = season_rows(rates, season)
-        prev_p = season_rows(rates, prev) if prev else now_p.iloc[0:0]
-        if not now_p.empty:
-            all_stats = PLAYER_METRICS + ADVANCED_METRICS
-            stat = st.selectbox("Player stat", all_stats, key="player-explorer-stat")
-            pct_like = stat in {"FG_PCT", "FG3_PCT", "FT_PCT", "TS_PCT", "EFG_PCT"}
-            fmt = "{:.3f}" if pct_like else "{:.2f}" if stat in {"AST_TO", "PTS_PER_FGA"} else "{:.1f}"
-            med = float(now_p[stat].median())
-            q75 = float(now_p[stat].quantile(0.75))
-            share_above_med = float((now_p[stat] > med).mean() * 100)
-            cols = st.columns(4)
-            cols[0].metric(f"League median {stat}", fmt.format(med))
-            cols[1].metric("Top-quartile line (75th pct)", fmt.format(q75))
-            cols[2].metric("Players above the median", f"{share_above_med:.0f}%")
-            if not prev_p.empty:
-                prev_med = float(prev_p[stat].median())
-                cols[3].metric(f"League median, {prev}", fmt.format(prev_med),
-                               f"{med - prev_med:+.3f}" if pct_like else f"{med - prev_med:+.2f}")
+        if not m.empty:
+            st.subheader(f"Biggest scoring changes, {season} vs {prev}")
+            movers_chart(m, "PLAYER_NAME", "change", f"Change in points per game, {season} vs {prev}")
 
-            fig = px.histogram(now_p, x=stat, nbins=40, title=f"{stat} per player, {season}")
-            fig.add_vline(x=med, line_dash="dash", annotation_text="Median (benchmark)")
-            fig.add_vline(x=q75, line_dash="dot", annotation_text="Top quartile")
-            fig.update_layout(yaxis_title="Number of players")
-            show(fig)
+            with st.expander(f"Every player, {prev} vs {season}"):
+                st.caption(
+                    "Each dot is a player. Dots above the dashed diagonal scored more this season; "
+                    "dots below scored less. The diagonal is the no-change benchmark."
+                )
+                fig = px.scatter(m, x="PPG_prev", y="PPG", hover_name="PLAYER_NAME",
+                                 title=f"Points per game: {prev} (x) vs {season} (y)")
+                lo = float(min(m["PPG_prev"].min(), m["PPG"].min()))
+                hi = float(max(m["PPG_prev"].max(), m["PPG"].max()))
+                fig.add_scatter(x=[lo, hi], y=[lo, hi], mode="lines", name="No change (benchmark)",
+                                line=dict(dash="dash"))
+                fig.update_layout(xaxis_title=f"PPG {prev}", yaxis_title=f"PPG {season}")
+                show(fig)
 
-            if not prev_p.empty:
-                both = now_p[["PLAYER_NAME", stat]].merge(prev_p[["PLAYER_NAME", stat]],
-                                                          on="PLAYER_NAME", suffixes=("", "_prev")).dropna()
-                if not both.empty:
-                    fig = px.scatter(both, x=f"{stat}_prev", y=stat, hover_name="PLAYER_NAME",
-                                     title=f"{stat}: {prev} (x) vs {season} (y)")
-                    lo = float(min(both[f"{stat}_prev"].min(), both[stat].min()))
-                    hi = float(max(both[f"{stat}_prev"].max(), both[stat].max()))
-                    fig.add_scatter(x=[lo, hi], y=[lo, hi], mode="lines", name="No change (benchmark)",
-                                    line=dict(dash="dash"))
-                    fig.update_layout(xaxis_title=f"{stat} {prev}", yaxis_title=f"{stat} {season}")
+        render_charts(totals, "gold_player_season_totals")
+
+        three_seasons = [s for s in [seasons_back(regular_season(all_totals), season, 2), prev, season] if s]
+        if len(three_seasons) > 1:
+            with st.expander("League median player, three seasons"):
+                st.caption(
+                    "Median of each stat across players with 20+ games, season by season. "
+                    "Benchmark: the oldest season shown."
+                )
+                rows = []
+                for s in three_seasons:
+                    p = season_rows(rates, s)
+                    if not p.empty:
+                        rows.append({"SEASON": s, **{k: round(float(p[k].median()), 3) for k in PLAYER_METRICS}})
+                st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+
+        with st.expander(f"Player stat explorer, {season} vs {prev or 'previous'}"):
+            st.caption(
+                "Benchmark: the league median player (20+ games). The top-quartile line is the 75th percentile. "
+                "Advanced metrics: TS% (true shooting, scoring efficiency including free throws), eFG% (field-goal "
+                "accuracy with the 3-pointer bonus), AST/TO (assists per turnover), PTS/FGA (points per shot)."
+            )
+            now_p = season_rows(rates, season)
+            prev_p = season_rows(rates, prev) if prev else now_p.iloc[0:0]
+            if not now_p.empty:
+                all_stats = PLAYER_METRICS + ADVANCED_METRICS
+                stat = st.selectbox("Player stat", all_stats, key="player-explorer-stat")
+                pct_like = stat in {"FG_PCT", "FG3_PCT", "FT_PCT", "TS_PCT", "EFG_PCT"}
+                fmt = "{:.3f}" if pct_like else "{:.2f}" if stat in {"AST_TO", "PTS_PER_FGA"} else "{:.1f}"
+                med = float(now_p[stat].median())
+                q75 = float(now_p[stat].quantile(0.75))
+                share_above_med = float((now_p[stat] > med).mean() * 100)
+                cols = st.columns(4)
+                cols[0].metric(f"League median {stat}", fmt.format(med))
+                cols[1].metric("Top-quartile line (75th pct)", fmt.format(q75))
+                cols[2].metric("Players above the median", f"{share_above_med:.0f}%")
+                if not prev_p.empty:
+                    prev_med = float(prev_p[stat].median())
+                    cols[3].metric(f"League median, {prev}", fmt.format(prev_med),
+                                   f"{med - prev_med:+.3f}" if pct_like else f"{med - prev_med:+.2f}")
+
+                fig = px.histogram(now_p, x=stat, nbins=40, title=f"{stat} per player, {season}")
+                fig.add_vline(x=med, line_dash="dash", annotation_text="Median (benchmark)")
+                fig.add_vline(x=q75, line_dash="dot", annotation_text="Top quartile")
+                fig.update_layout(yaxis_title="Number of players")
+                show(fig)
+
+                if not prev_p.empty:
+                    both = now_p[["PLAYER_NAME", stat]].merge(prev_p[["PLAYER_NAME", stat]],
+                                                              on="PLAYER_NAME", suffixes=("", "_prev")).dropna()
+                    if not both.empty:
+                        fig = px.scatter(both, x=f"{stat}_prev", y=stat, hover_name="PLAYER_NAME",
+                                         title=f"{stat}: {prev} (x) vs {season} (y)")
+                        lo = float(min(both[f"{stat}_prev"].min(), both[stat].min()))
+                        hi = float(max(both[f"{stat}_prev"].max(), both[stat].max()))
+                        fig.add_scatter(x=[lo, hi], y=[lo, hi], mode="lines", name="No change (benchmark)",
+                                        line=dict(dash="dash"))
+                        fig.update_layout(xaxis_title=f"{stat} {prev}", yaxis_title=f"{stat} {season}")
                     show(fig)
 
                 changes = []
@@ -417,7 +468,7 @@ def chapter_players(load: Callable[[str], pd.DataFrame], season: str) -> None:
             z = (base - base.mean()) / base.std()
             top = base.sort_values("PPG", ascending=False).head(30).index
             fig = px.imshow(z.loc[top], color_continuous_scale="RdBu", color_continuous_midpoint=0, aspect="auto",
-                            title="Top 30 scorers: each stat vs the league average (in standard deviations)")
+                                title="Top 30 scorers: each stat vs the league average (in standard deviations)")
             fig.update_layout(height=700)
             show(fig)
 
