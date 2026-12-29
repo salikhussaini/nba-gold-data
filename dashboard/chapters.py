@@ -353,6 +353,7 @@ def chapter_players(load: Callable[[str], pd.DataFrame], season: str) -> None:
                      x="SEASON", y="PPG", color="series", markers=True,
                      title="Points per game by season: league median vs top quartile (20+ games)"))
 
+    else:
         totals = season_rows(all_totals, season)
         prev = previous_season(regular_season(all_totals), season)
 
