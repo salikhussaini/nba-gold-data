@@ -464,13 +464,13 @@ def chapter_players(load: Callable[[str], pd.DataFrame], season: str) -> None:
                 fig.update_layout(coloraxis_showscale=False, yaxis_title="% change")
                 show(fig)
 
-            base = now_p.set_index("PLAYER_NAME")[all_stats]
-            z = (base - base.mean()) / base.std()
-            top = base.sort_values("PPG", ascending=False).head(30).index
-            fig = px.imshow(z.loc[top], color_continuous_scale="RdBu", color_continuous_midpoint=0, aspect="auto",
-                                title="Top 30 scorers: each stat vs the league average (in standard deviations)")
-            fig.update_layout(height=700)
-            show(fig)
+                base = now_p.set_index("PLAYER_NAME")[all_stats]
+                z = (base - base.mean()) / base.std()
+                top = base.sort_values("PPG", ascending=False).head(30).index
+                fig = px.imshow(z.loc[top], color_continuous_scale="RdBu", color_continuous_midpoint=0, aspect="auto",
+                                    title="Top 30 scorers: each stat vs the league average (in standard deviations)")
+                fig.update_layout(height=700)
+                show(fig)
 
     with st.expander("Position and height comparisons (data not yet available)"):
         st.info(
@@ -482,42 +482,43 @@ def chapter_players(load: Callable[[str], pd.DataFrame], season: str) -> None:
             "same position and height."
         )
 
-    with st.expander(f"Longest streaks, {season}"):
-        st.caption("Consecutive-game runs, such as games with a made 3-pointer or 20+ points.")
-        streaks = season_rows(load("gold_player_streaks"), season)
-        if streaks.empty:
-            st.info("No streak data for this season.")
-        else:
-            longest = streaks.nlargest(10, "STREAK_LENGTH")[
-                ["PLAYER_NAME", "STREAK_TYPE", "STREAK_LENGTH", "START_DATE", "END_DATE", "AVG_PTS"]
-            ]
-            st.dataframe(longest, width="stretch", hide_index=True)
-
-            st.caption(
-                "Benchmark: the league median streak length across all streak types this season. "
-                "Each type's median is compared with that benchmark and with the previous season."
-            )
-            now = streaks.groupby("STREAK_TYPE", observed=True)["STREAK_LENGTH"].agg(median="median", longest="max").reset_index()
-            if prev:
-                prev_med = (season_rows(load("gold_player_streaks"), prev)
-                            .groupby("STREAK_TYPE", observed=True)["STREAK_LENGTH"].median().rename("prev_median").reset_index())
-                now = now.merge(prev_med, on="STREAK_TYPE", how="left")
+    if season != "All":
+        with st.expander(f"Longest streaks, {season}"):
+            st.caption("Consecutive-game runs, such as games with a made 3-pointer or 20+ points.")
+            streaks = season_rows(load("gold_player_streaks"), season)
+            if streaks.empty:
+                st.info("No streak data for this season.")
             else:
-                now["prev_median"] = None
-            league_median = float(streaks["STREAK_LENGTH"].median())
-            cols = st.columns(3)
-            cols[0].metric("League median streak", f"{league_median:.0f} games")
-            cols[1].metric("Longest streak", f"{int(streaks['STREAK_LENGTH'].max())} games")
-            cols[2].metric("Avg points during streaks", f"{streaks['AVG_PTS'].mean():.1f}")
-            chart = now.assign(benchmark=league_median).melt(
-                id_vars="STREAK_TYPE", value_vars=["median", "prev_median", "benchmark"],
-                var_name="series", value_name="games").dropna()
-            chart["series"] = chart["series"].map({
-                "median": season, "prev_median": prev or "previous", "benchmark": "League median (benchmark)",
-            })
-            fig = px.bar(chart, x="STREAK_TYPE", y="games", color="series", barmode="group",
-                         title="Median streak length by type, against the league benchmark")
-            show(fig)
+                longest = streaks.nlargest(10, "STREAK_LENGTH")[
+                    ["PLAYER_NAME", "STREAK_TYPE", "STREAK_LENGTH", "START_DATE", "END_DATE", "AVG_PTS"]
+                ]
+                st.dataframe(longest, width="stretch", hide_index=True)
+
+                st.caption(
+                    "Benchmark: the league median streak length across all streak types this season. "
+                    "Each type's median is compared with that benchmark and with the previous season."
+                )
+                now = streaks.groupby("STREAK_TYPE", observed=True)["STREAK_LENGTH"].agg(median="median", longest="max").reset_index()
+                if prev:
+                    prev_med = (season_rows(load("gold_player_streaks"), prev)
+                                .groupby("STREAK_TYPE", observed=True)["STREAK_LENGTH"].median().rename("prev_median").reset_index())
+                    now = now.merge(prev_med, on="STREAK_TYPE", how="left")
+                else:
+                    now["prev_median"] = None
+                league_median = float(streaks["STREAK_LENGTH"].median())
+                cols = st.columns(3)
+                cols[0].metric("League median streak", f"{league_median:.0f} games")
+                cols[1].metric("Longest streak", f"{int(streaks['STREAK_LENGTH'].max())} games")
+                cols[2].metric("Avg points during streaks", f"{streaks['AVG_PTS'].mean():.1f}")
+                chart = now.assign(benchmark=league_median).melt(
+                    id_vars="STREAK_TYPE", value_vars=["median", "prev_median", "benchmark"],
+                    var_name="series", value_name="games").dropna()
+                chart["series"] = chart["series"].map({
+                    "median": season, "prev_median": prev or "previous", "benchmark": "League median (benchmark)",
+                })
+                fig = px.bar(chart, x="STREAK_TYPE", y="games", color="series", barmode="group",
+                             title="Median streak length by type, against the league benchmark")
+                show(fig)
 
     with st.expander(f"Grades, {season}"):
         render_charts(season_rows(load("gold_player_report_cards"), season), "gold_player_report_cards")
