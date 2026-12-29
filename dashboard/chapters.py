@@ -324,6 +324,7 @@ def chapter_players(load: Callable[[str], pd.DataFrame], season: str) -> None:
     all_totals = load("gold_player_season_totals")
     rates = load("gold_player_season_rates")
     
+    prev = None
     if season == "All":
         # For "All" seasons, show aggregate stats
         totals = regular_season(all_totals)
